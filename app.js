@@ -59,6 +59,7 @@ const ICON_PATHS = {
   chevron: '<path d="M9 6l6 6-6 6"/>',
   filter: '<path d="M4 6h16M7 12h10M10 18h4"/>',
   share: '<path d="M12 3v13M7 8l5-5 5 5"/><path d="M5 12v8h14v-8"/>',
+  flag: '<path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/>',
   tag: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
   store: '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0"/><path d="M5 11v10h14V11M10 21v-5h4v5"/>',
 };
@@ -197,6 +198,9 @@ const toLocalInput = (iso) => {
 // ─── Item helpers ───────────────────────────────────────────────────────────
 
 const isOverdue = (item) => !item.done && item.due_at && new Date(item.due_at) < new Date();
+/** Priority 1–5 (1 is highest), or null. Items marked "urgent" before priorities existed count as 1. */
+const priorityOf = (item) => item.priority ?? (item.urgent ? 1 : null);
+const isUrgent = (item) => priorityOf(item) === 1;
 const memberName = (id) => {
   if (!id) return null;
   if (id === me()) return "Me";
@@ -262,12 +266,17 @@ function byDueThenNewest(a, b) {
   return new Date(b.created_at) - new Date(a.created_at);
 }
 
+/** Highest priority first (no priority last), then by due date, then newest. */
+function byPriority(a, b) {
+  return (priorityOf(a) ?? 6) - (priorityOf(b) ?? 6) || byDueThenNewest(a, b);
+}
+
 function groupItems(kind, open) {
   const groups = [];
-  const add = (title, items) => items.length && groups.push({ title, items: items.sort(byDueThenNewest) });
+  const add = (title, items) => items.length && groups.push({ title, items: items.sort(byPriority) });
   if (kind === "fix") {
-    add("Urgent", open.filter((i) => i.urgent));
-    add("To do", open.filter((i) => !i.urgent));
+    add("Urgent", open.filter(isUrgent));
+    add("To do", open.filter((i) => !isUrgent(i)));
   } else if (kind === "routine") {
     const weekAhead = Date.now() + 7 * 86400000;
     add("Overdue", open.filter(isOverdue));
@@ -278,7 +287,7 @@ function groupItems(kind, open) {
   } else {
     add("Anywhere", open.filter((i) => !clean(i.store)));
     for (const storeName of distinct("store", open)) {
-      groups.push({ title: storeName, store: true, items: open.filter((i) => norm(i.store) === norm(storeName)).sort(byDueThenNewest) });
+      groups.push({ title: storeName, store: true, items: open.filter((i) => norm(i.store) === norm(storeName)).sort(byPriority) });
     }
   }
   return groups;
@@ -323,6 +332,7 @@ function addItem(title, kind) {
     notes: "",
     done: false,
     urgent: false,
+    priority: null,
     due_at: null,
     repeat: "none",
     assignee: null,
@@ -451,7 +461,7 @@ async function disablePush() {
 }
 
 function updateAppBadge() {
-  const count = state.items.filter((i) => !i.done && (isOverdue(i) || i.urgent) && (!i.assignee || i.assignee === me())).length;
+  const count = state.items.filter((i) => !i.done && (isOverdue(i) || isUrgent(i)) && (!i.assignee || i.assignee === me())).length;
   try {
     if (count) navigator.setAppBadge?.(count);
     else navigator.clearAppBadge?.();
@@ -768,7 +778,8 @@ function itemRow(item) {
 function metaLine(item) {
   const chips = [];
   const chip = (iconName, text, cls = "") => h("span", { class: `chip ${cls}` }, h("span", { html: icon(iconName, "icon tiny") }), text);
-  if (item.urgent && !item.done) chips.push(chip("alert", "Urgent", "danger"));
+  const priority = priorityOf(item);
+  if (priority && !item.done) chips.push(chip("flag", `P${priority}`, `p${priority}`));
   if (item.due_at && !item.done) chips.push(chip("calendar", friendlyDue(item.due_at), isOverdue(item) ? "danger" : ""));
   if (item.repeat !== "none") chips.push(chip("repeat", REPEATS[item.repeat][1]));
   if (item.assignee) chips.push(chip("person", memberName(item.assignee), item.assignee === me() ? "accent" : ""));
@@ -952,7 +963,17 @@ function openEditor(original) {
   const whoEl = h("select", { value: original.assignee ?? "" },
     h("option", { value: "" }, "Anyone"),
     state.members.map((m) => h("option", { value: m.user_id }, m.user_id === me() ? `${m.name} (me)` : m.name)));
-  const urgentEl = h("input", { type: "checkbox", class: "switch", checked: !!original.urgent });
+  let priority = priorityOf(original);
+  const segmented = h("div", { class: "segmented", role: "radiogroup", "aria-label": "Priority" });
+  const drawPriority = () => segmented.replaceChildren(...[null, 1, 2, 3, 4, 5].map((value) => h("button", {
+    type: "button",
+    role: "radio",
+    "aria-checked": String(priority === value),
+    "aria-label": value ? `Priority ${value}${value === 1 ? " (highest)" : value === 5 ? " (lowest)" : ""}` : "No priority",
+    class: `seg p${value ?? 0}${priority === value ? " on" : ""}`,
+    onclick: () => { priority = value; drawPriority(); },
+  }, value ?? "–")));
+  drawPriority();
   const hasDueEl = h("input", { type: "checkbox", class: "switch", checked: !!original.due_at });
   const dueEl = h("input", { type: "datetime-local", value: toLocalInput(original.due_at ?? tomorrowAt(9).toISOString()) });
   const repeatEl = h("select", { value: original.repeat },
@@ -962,10 +983,11 @@ function openEditor(original) {
   ]), "None", 40);
   const storeField = suggestField("Buy at", original.store, distinct("store"), "Store (optional)", 60);
 
-  const urgentRow = h("li", { class: "row static" }, h("label", { class: "toggle-row" }, h("span", {}, "Urgent"), urgentEl));
+  const priorityRow = h("li", { class: "row static stacked" },
+    h("div", { class: "toggle-row" }, h("span", {}, "Priority"), h("span", { class: "hint" }, "1 is highest")),
+    segmented);
   const dueRow = h("li", { class: "row static" }, h("label", { class: "field" }, h("span", {}, "When"), dueEl));
   const sync = () => {
-    urgentRow.hidden = kindEl.value !== "fix";
     dueRow.hidden = !hasDueEl.checked;
   };
   kindEl.addEventListener("change", sync);
@@ -981,7 +1003,8 @@ function openEditor(original) {
       notes: notesEl.value.trim(),
       kind: kindEl.value,
       assignee: whoEl.value || null,
-      urgent: kindEl.value === "fix" && urgentEl.checked,
+      priority,
+      urgent: priority === 1,
       due_at: hasDueEl.checked && dueEl.value ? new Date(dueEl.value).toISOString() : null,
       repeat: repeatEl.value,
       category: clean(categoryField.input.value) || null,
@@ -1010,7 +1033,7 @@ function openEditor(original) {
     h("ul", { class: "card" },
       h("li", { class: "row static" }, h("label", { class: "field" }, h("span", {}, "List"), kindEl)),
       h("li", { class: "row static" }, h("label", { class: "field" }, h("span", {}, "Who"), whoEl)),
-      urgentRow),
+      priorityRow),
     h("ul", { class: "card" },
       h("li", { class: "row static" }, h("label", { class: "toggle-row" }, h("span", {}, "Due date"), hasDueEl)),
       dueRow,

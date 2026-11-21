@@ -2,7 +2,7 @@
 
 Shared household lists for two iPhones. It's free, and you install it from Safari onto your Home Screen.
 
-- **To Fix**: dump anything that needs fixing. Mark it urgent, assign it, give it a due date.
+- **To Fix**: dump anything that needs fixing. Give it a priority from 1 (highest) to 5, assign it, give it a due date.
 - **Routines**: repeating chores. Ticking one off schedules the next one.
 - **Categories**: give tasks a category (Bathroom, Garden…) and filter each list by it.
 - **Buy at**: set a store on anything that needs buying. The **Shopping** tab groups everything by store, including tasks from To Fix, so at Clas Ohlson you tap its chip and see just what to get there. Ticking a task off there marks it done everywhere.
@@ -107,4 +107,5 @@ Once you've both created accounts, open Supabase → **Authentication → Sign I
 | `supabase/functions/notify/index.ts` | Sends push notifications for pings and reminders. |
 | `supabase/reminders.sql` | Runs the reminder check every 5 minutes. |
 | `supabase/update-categories-stores.sql` | One-time update that adds categories and stores to an existing database. New setups don't need it (it's in `schema.sql`). |
+| `supabase/update-priority.sql` | One-time update that adds priorities (1–5) to an existing database. New setups don't need it. |
 | `.secrets/vapid.env` | Private notification key. **Never upload this.** |

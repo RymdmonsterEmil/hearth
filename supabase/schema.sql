@@ -39,7 +39,8 @@ create table if not exists public.items (
   last_done_by uuid references auth.users on delete set null,
   reminded_at  timestamptz,         -- set by the reminder job so each due date only notifies once
   category     text check (char_length(category) <= 40),   -- e.g. "Bathroom"
-  store        text check (char_length(store) <= 60)       -- where to buy it, e.g. "Clas Ohlson"
+  store        text check (char_length(store) <= 60),      -- where to buy it, e.g. "Clas Ohlson"
+  priority     smallint check (priority between 1 and 5)   -- 1 is highest; empty means no priority
 );
 create index if not exists items_household_idx on public.items (household_id);
 create index if not exists items_due_idx on public.items (due_at) where not done;
