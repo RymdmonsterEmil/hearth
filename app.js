@@ -1230,7 +1230,7 @@ function renderAuth(mode = "signin") {
 
   screen(
     h("h1", {}, "Hearth"),
-    h("p", { class: "muted" }, "Shared to-fix, routines and shopping lists for your home."),
+    h("p", { class: "muted" }, "Shared lists for your home: fixes, plans, the girls and shopping."),
     form,
     h("button", { class: "text-btn", onclick: () => renderAuth(signingUp ? "signin" : "signup") },
       signingUp ? "Already have an account? Sign in" : "New here? Create an account"),
