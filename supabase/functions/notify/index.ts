@@ -126,7 +126,7 @@ async function handleReminders() {
   const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
   const { data: due, error } = await db()
     .from("items")
-    .select("id, household_id, kind, title, assignee, due_at, reminded_at")
+    .select("id, household_id, kind, title, assignee, due_at, reminded_at, private, created_by")
     .eq("done", false)
     .lte("due_at", now.toISOString())
     .gte("due_at", dayAgo.toISOString());
@@ -137,13 +137,14 @@ async function handleReminders() {
   for (const item of due ?? []) {
     if (item.reminded_at && new Date(item.reminded_at) >= new Date(item.due_at)) continue;
 
-    let recipients: string[] = item.assignee ? [item.assignee] : [];
-    if (!item.assignee) {
+    // Private items only ever remind the person who created them.
+    let recipients: string[] = item.private ? [item.created_by].filter(Boolean) : item.assignee ? [item.assignee] : [];
+    if (!item.private && !item.assignee) {
       const { data: members } = await db().from("members").select("user_id").eq("household_id", item.household_id);
       recipients = (members ?? []).map((m) => m.user_id);
     }
     const result = await pushTo(recipients, item.household_id, {
-      title: item.kind === "routine" ? "Time for a chore" : "Reminder",
+      title: "Reminder",
       body: item.title,
       tag: `item-${item.id}`,
       url: "./",

@@ -5,24 +5,38 @@ import { createBackend } from "./data.js";
 
 const KINDS = {
   fix: {
-    title: "To Fix",
+    title: "House Fix",
+    icon: "fix",
     prompt: "Add something to fix…",
     emptyTitle: "Nothing to fix",
-    emptyText: "Dump anything that needs fixing in the box above: a dripping tap, a squeaky door, a dead bulb.",
+    emptyText: "Dump anything that needs fixing: a dripping tap, a squeaky door, a dead bulb. Set it to repeat for regular chores.",
   },
-  routine: {
-    title: "Routines",
-    prompt: "Add a recurring chore…",
-    emptyTitle: "No routines yet",
-    emptyText: "Add things that come back, like watering plants or changing a filter. Ticking one off schedules the next.",
+  social: {
+    title: "Planning and Social",
+    icon: "people",
+    prompt: "Add a plan, event or get-together…",
+    emptyTitle: "Nothing planned",
+    emptyText: "Add plans, birthdays, dinners and get-togethers. Give them a date to get a reminder.",
+  },
+  girls: {
+    title: "Girls",
+    icon: "heart",
+    prompt: "Add something for the girls…",
+    emptyTitle: "Nothing for the girls yet",
+    emptyText: "School things, activities, clothes that are getting too small: anything to keep track of for the girls.",
   },
   shopping: {
     title: "Shopping",
+    icon: "shopping",
     prompt: "Add to the shopping list…",
     emptyTitle: "Shopping list is empty",
-    emptyText: "Add what you need. Tick things off as they go in the basket.",
+    emptyText: "Add what you need. Anything on the other lists with a “Buy at” store shows up here too.",
   },
 };
+const LISTS = Object.keys(KINDS);
+/** Items saved before the four lists existed (old "Routines") belong to House Fix. */
+const kindOf = (item) => (KINDS[item.kind] ? item.kind : "fix");
+const normalize = (item) => (KINDS[item.kind] ? item : { ...item, kind: "fix" });
 
 const REPEATS = {
   none: ["Never", ""],
@@ -59,6 +73,12 @@ const ICON_PATHS = {
   chevron: '<path d="M9 6l6 6-6 6"/>',
   filter: '<path d="M4 6h16M7 12h10M10 18h4"/>',
   share: '<path d="M12 3v13M7 8l5-5 5 5"/><path d="M5 12v8h14v-8"/>',
+  people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2A5 5 0 0 1 21 19"/>',
+  heart: '<path d="M12 20s-7-4.4-9.2-8.6C1.4 8.6 3 5 6.5 5c2 0 3.5 1.2 4.5 2.6C12 6.2 13.5 5 15.5 5 19 5 20.6 8.6 19.2 11.4 17 15.6 12 20 12 20z"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.7-1.5"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   flag: '<path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/>',
   tag: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
   store: '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0"/><path d="M5 11v10h14V11M10 21v-5h4v5"/>',
@@ -71,16 +91,22 @@ const icon = (name, cls = "icon") =>
 
 // ─── State ──────────────────────────────────────────────────────────────────
 
+const viewFromHash = () => {
+  const v = location.hash.slice(1);
+  return LISTS.includes(v) || v === "settings" ? v : "home";
+};
+
 const state = {
   backend: null,
   user: null,
   household: null,
   members: [],
   items: [],
-  tab: ["fix", "routine", "shopping", "home"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "fix",
+  view: viewFromHash(),   // "home" (the four lists), one of the lists, or "settings"
+  addPrivate: false,     // quick-add makes private entries
   mineOnly: false,
   showDone: {},
-  category: {},      // chosen category filter per list (fix, routine)
+  category: {},      // chosen tag filter per list
   storeFilter: null, // chosen store on the Shopping tab
   live: "connecting",
   push: "unknown",
@@ -222,19 +248,24 @@ function distinct(field, items = state.items) {
   return [...seen.values()].sort((a, b) => a.localeCompare(b));
 }
 
-/** Everything that needs buying: shopping items, plus tasks with a "Buy at" store
- *  (routines only once they're due within the next 3 days). */
+const WEEK = 7 * 86400000;
+const dueWithin = (i, ms) => !!i.due_at && new Date(i.due_at) <= Date.now() + ms;
+
+/** Everything that needs buying: shopping items, plus entries on other lists with a "Buy at" store
+ *  (repeating ones only once they're due within the next 3 days). */
 function onShoppingList(i) {
   if (i.kind === "shopping") return true;
   if (!clean(i.store) || i.done) return false;
-  if (i.kind === "routine") return !!i.due_at && new Date(i.due_at) <= Date.now() + 3 * 86400000;
+  if (i.repeat !== "none") return dueWithin(i, 3 * 86400000);
   return true;
 }
 
-function openCount(tab) {
-  if (tab === "shopping") return state.items.filter((i) => !i.done && onShoppingList(i)).length;
-  return state.items.filter((i) => i.kind === tab && !i.done && (tab !== "routine" || isOverdue(i))).length;
+/** Open entries that need attention now: everything except things scheduled more than a week out. */
+function openItems(list) {
+  if (list === "shopping") return state.items.filter((i) => !i.done && onShoppingList(i));
+  return state.items.filter((i) => i.kind === list && !i.done && (!i.due_at || dueWithin(i, WEEK) || isUrgent(i)));
 }
+const openCount = (list) => openItems(list).length;
 
 function visibleItems(tab) {
   const mine = (i) => !state.mineOnly || !i.assignee || i.assignee === me();
@@ -274,14 +305,13 @@ function byPriority(a, b) {
 function groupItems(kind, open) {
   const groups = [];
   const add = (title, items) => items.length && groups.push({ title, items: items.sort(byPriority) });
-  if (kind === "fix") {
+  if (kind !== "shopping") {
+    const rest = open.filter((i) => !isUrgent(i));
     add("Urgent", open.filter(isUrgent));
-    add("To do", open.filter((i) => !isUrgent(i)));
-  } else if (kind === "routine") {
-    const weekAhead = Date.now() + 7 * 86400000;
-    add("Overdue", open.filter(isOverdue));
-    add("This week", open.filter((i) => i.due_at && !isOverdue(i) && new Date(i.due_at) <= weekAhead));
-    add("Later", open.filter((i) => !i.due_at || new Date(i.due_at) > weekAhead));
+    add("Overdue", rest.filter(isOverdue));
+    add("This week", rest.filter((i) => i.due_at && !isOverdue(i) && dueWithin(i, WEEK)));
+    add("To do", rest.filter((i) => !i.due_at));
+    add("Later", rest.filter((i) => i.due_at && !dueWithin(i, WEEK)));
   } else if (state.storeFilter) {
     add("To buy", open);
   } else {
@@ -296,6 +326,11 @@ function groupItems(kind, open) {
 // ─── Changing things ────────────────────────────────────────────────────────
 
 function upsertLocal(row) {
+  row = normalize(row);
+  if (row.private && row.created_by && row.created_by !== me()) {
+    state.items = state.items.filter((x) => x.id !== row.id); // someone else's private entry: never show it
+    return;
+  }
   const i = state.items.findIndex((x) => x.id === row.id);
   if (i >= 0) state.items[i] = { ...state.items[i], ...row };
   else state.items.push(row);
@@ -342,13 +377,10 @@ function addItem(title, kind) {
     last_done_by: null,
     category: kind === "shopping" ? null : state.category[kind] ?? null,
     store: kind === "shopping" ? state.storeFilter : null,
+    private: state.addPrivate,
   };
-  if (kind === "routine") {
-    item.repeat = "weekly";
-    item.due_at = tomorrowAt(9).toISOString();
-  }
   saveItem(item);
-  queueAddedPing(title);
+  if (!item.private) queueAddedPing(title);
 }
 
 function toggle(item) {
@@ -359,7 +391,7 @@ function toggle(item) {
   } else {
     const done = !item.done;
     saveItem({ ...item, done, completed_at: done ? now : null, last_done_by: done ? me() : null });
-    if (done && state.tab === "shopping" && item.kind !== "shopping") toast(`Bought, and marked done on ${KINDS[item.kind].title}`);
+    if (done && state.view === "shopping" && item.kind !== "shopping") toast(`Bought, and marked done on ${KINDS[kindOf(item)].title}`);
   }
 }
 
@@ -480,7 +512,7 @@ function saveCache() {
 function loadCache() {
   const cached = store.get(cacheKey(), null);
   if (!cached) return false;
-  Object.assign(state, cached);
+  Object.assign(state, cached, { items: (cached.items ?? []).map(normalize) });
   return true;
 }
 
@@ -506,7 +538,7 @@ async function afterAuth() {
     }
     state.household = loaded.household;
     state.members = loaded.members;
-    state.items = await state.backend.listItems(state.household.id);
+    state.items = (await state.backend.listItems(state.household.id)).map(normalize);
     render();
     startLive();
     refreshPushState();
@@ -527,7 +559,7 @@ async function refreshAll() {
     if (!loaded) return afterAuth();
     state.household = loaded.household;
     state.members = loaded.members;
-    state.items = await state.backend.listItems(state.household.id);
+    state.items = (await state.backend.listItems(state.household.id)).map(normalize);
     render();
     if (state.live !== "SUBSCRIBED" && state.live !== "DEMO") startLive();
   } catch {
@@ -597,28 +629,30 @@ function buildShell() {
     enterkeyhint: "enter",
     "aria-label": "Add an item",
   });
+  const lockBtn = h("button", {
+    type: "button",
+    class: "lock-btn",
+    onclick: () => {
+      state.addPrivate = !state.addPrivate;
+      toast(state.addPrivate ? "New entries are private: only you will see them" : "New entries are shared");
+      render();
+      quickInput.focus();
+    },
+  });
   const quickForm = h("form", {
     class: "quick-add",
     onsubmit: (e) => {
       e.preventDefault();
       const title = quickInput.value.trim();
-      if (!title) return;
-      addItem(title, state.tab);
+      if (!title || !LISTS.includes(state.view)) return;
+      addItem(title, state.view);
       quickInput.value = "";
       quickInput.focus(); // keep the keyboard up so you can keep dumping things in
     },
-  }, h("span", { class: "quick-plus", html: icon("plus") }), quickInput);
+  }, h("span", { class: "quick-plus", html: icon("plus") }), quickInput, lockBtn);
 
-  const tabs = ["fix", "routine", "shopping", "home"].map((tab) =>
-    h("button", {
-      class: "tab",
-      "data-tab": tab,
-      onclick: () => switchTab(tab),
-    },
-    h("span", { class: "tab-icon", html: icon(tab) }),
-    h("span", { class: "tab-label" }, tab === "home" ? "Home" : KINDS[tab].title),
-    h("span", { class: "tab-badge" })),
-  );
+  const backBtn = h("button", { class: "back-btn", onclick: () => goBack() },
+    h("span", { html: icon("back") }), "Lists");
 
   const filterBtn = h("button", {
     class: "pill",
@@ -629,33 +663,45 @@ function buildShell() {
   });
 
   const pingBtn = h("button", { class: "icon-btn", "aria-label": "Send a ping", onclick: () => openPingSheet(), html: icon("bell") });
+  const gearBtn = h("button", { class: "icon-btn", "aria-label": "Household and settings", onclick: () => go("settings"), html: icon("gear") });
   const title = h("h1");
   const demo = h("span", { class: "demo-pill" }, "Demo");
   const content = h("main", { class: "content" });
+  const header = h("header", { class: "top" },
+    h("div", { class: "top-row" }, backBtn, filterBtn, h("div", { class: "spacer" }), demo, pingBtn, gearBtn),
+    title,
+    quickForm);
 
-  const root = h("div", { class: "shell" },
-    h("header", { class: "top" },
-      h("div", { class: "top-row" }, filterBtn, h("div", { class: "spacer" }), demo, pingBtn),
-      title,
-      quickForm),
-    content,
-    h("nav", { class: "tabbar" }, tabs));
-
-  return { root, quickInput, quickForm, tabs, filterBtn, title, demo, content };
+  const root = h("div", { class: "shell" }, header, content);
+  return { root, header, quickInput, quickForm, lockBtn, backBtn, filterBtn, pingBtn, gearBtn, title, demo, content };
 }
 
-function switchTab(tab) {
-  if (tab === state.tab) {
-    shell.content.scrollTo?.({ top: 0, behavior: "smooth" });
+/** Open the start screen, a list, or settings. */
+function go(view, { replace = false } = {}) {
+  if (view === state.view) {
     window.scrollTo({ top: 0, behavior: "smooth" });
     return;
   }
-  state.tab = tab;
-  history.replaceState(null, "", `#${tab}`);
+  state.view = view;
+  const url = view === "home" ? location.pathname + location.search : `#${view}`;
+  if (replace) history.replaceState(null, "", url);
+  else history.pushState({ fromHome: true }, "", url);
   shell.quickInput.value = "";
   render();
   window.scrollTo({ top: 0 });
 }
+
+function goBack() {
+  if (history.state?.fromHome) history.back();
+  else go("home", { replace: true });
+}
+
+window.addEventListener("popstate", () => {
+  state.view = viewFromHash();
+  if (shell) shell.quickInput.value = "";
+  render();
+  window.scrollTo({ top: 0 });
+});
 
 function render() {
   if (!state.user || !state.household) return;
@@ -663,39 +709,59 @@ function render() {
     shell = buildShell();
     app.replaceChildren(shell.root);
   }
-  const isHome = state.tab === "home";
-  shell.title.textContent = isHome ? state.household.name : KINDS[state.tab].title;
-  shell.quickForm.hidden = isHome;
-  shell.filterBtn.hidden = isHome;
+  const view = state.view;
+  const isList = LISTS.includes(view);
+  shell.header.className = `top${isList ? ` k-${view}` : ""}`;
+  shell.content.className = `content${isList ? ` k-${view}` : ""}`;
+  shell.title.textContent = view === "home" ? state.household.name : view === "settings" ? "Settings" : KINDS[view].title;
+  shell.backBtn.hidden = view === "home";
+  shell.gearBtn.hidden = view !== "home";
+  shell.quickForm.hidden = !isList;
+  shell.filterBtn.hidden = !isList;
   shell.filterBtn.textContent = state.mineOnly ? "Mine" : "Everyone's";
   shell.demo.hidden = !state.backend.demo;
+  shell.lockBtn.innerHTML = icon(state.addPrivate ? "lock" : "unlock");
+  shell.lockBtn.classList.toggle("on", state.addPrivate);
+  shell.lockBtn.setAttribute("aria-label", state.addPrivate ? "New entries are private (tap to share them)" : "New entries are shared (tap to make them private)");
+  shell.lockBtn.setAttribute("aria-pressed", String(state.addPrivate));
 
-  for (const btn of shell.tabs) {
-    const tab = btn.dataset.tab;
-    btn.classList.toggle("active", tab === state.tab);
-    const badge = btn.querySelector(".tab-badge");
-    const count = tab === "home" ? 0 : openCount(tab);
-    badge.textContent = count ? String(count) : "";
-    badge.hidden = !count;
-  }
-
-  // Don't rebuild the Home tab while you're typing in it.
+  // Don't rebuild Settings while you're typing in it.
   const typingInContent = shell.content.contains(document.activeElement) && document.activeElement.matches("input, textarea, select");
-  if (!(isHome && typingInContent)) {
-    shell.content.replaceChildren(isHome ? renderHome() : renderList(state.tab));
+  if (!(view === "settings" && typingInContent)) {
+    shell.content.replaceChildren(view === "home" ? renderStart() : view === "settings" ? renderSettings() : renderList(view));
   }
-  if (!isHome) shell.quickInput.placeholder = placeholderFor(state.tab);
+  if (isList) shell.quickInput.placeholder = placeholderFor(view);
 
   saveCache();
   updateAppBadge();
+}
+
+// ─── Rendering: start screen ────────────────────────────────────────────────
+
+function renderStart() {
+  return h("div", { class: "tiles" }, LISTS.map((list) => {
+    const open = openItems(list).filter((i) => !state.mineOnly || !i.assignee || i.assignee === me());
+    const urgent = open.filter(isUrgent).length;
+    const overdue = open.filter((i) => isOverdue(i) && !isUrgent(i)).length;
+    const detail = [urgent && `${urgent} urgent`, overdue && `${overdue} overdue`].filter(Boolean).join(" · ");
+    const next = open.slice().sort(byPriority).slice(0, 2);
+    return h("button", { class: `tile k-${list}`, onclick: () => go(list) },
+      h("span", { class: "tile-head" },
+        h("span", { class: "tile-icon", html: icon(KINDS[list].icon) }),
+        h("span", { class: "tile-count" }, String(open.length))),
+      h("span", { class: "tile-title" }, KINDS[list].title),
+      h("span", { class: `tile-detail${urgent || overdue ? " danger" : ""}` },
+        detail || (open.length ? `${open.length} open` : "All clear")),
+      next.length ? h("span", { class: "tile-next" }, next.map((i) => h("span", {}, i.title))) : null);
+  }));
 }
 
 // ─── Rendering: lists ───────────────────────────────────────────────────────
 
 function placeholderFor(tab) {
   const value = tab === "shopping" ? state.storeFilter : state.category[tab];
-  if (!value) return KINDS[tab].prompt;
-  return tab === "shopping" ? `Add to the ${value} list…` : `Add to ${value}…`;
+  const text = !value ? KINDS[tab].prompt : tab === "shopping" ? `Add to the ${value} list…` : `Add to ${value}…`;
+  return state.addPrivate ? `Private: ${text}` : text;
 }
 
 function filterBar(tab, filter) {
@@ -726,7 +792,7 @@ function renderList(kind) {
       ? `Nothing left for ${filter.value}`
       : state.mineOnly && items.length === 0 && state.items.some((i) => i.kind === kind) ? "Nothing for you here" : KINDS[kind].emptyTitle;
     frag.append(h("div", { class: "empty" },
-      h("div", { class: "empty-icon", html: icon(kind, "icon big") }),
+      h("div", { class: "empty-icon", html: icon(KINDS[kind].icon, "icon big") }),
       h("h2", {}, title),
       filter.value ? null : h("p", {}, KINDS[kind].emptyText)));
     return frag;
@@ -762,7 +828,7 @@ function itemRow(item) {
   const checkClass = item.done ? "check done" : recurring ? "check recurring" : "check";
   const checkIcon = item.done ? icon("check") : recurring ? icon("routine") : "";
 
-  return h("li", { class: `row${item.done ? " is-done" : ""}` },
+  return h("li", { class: `row k-${kindOf(item)}${item.done ? " is-done" : ""}` },
     h("button", {
       class: checkClass,
       "aria-label": recurring && !item.done ? "Mark done for now" : item.done ? "Mark not done" : "Mark done",
@@ -783,19 +849,20 @@ function metaLine(item) {
   if (item.due_at && !item.done) chips.push(chip("calendar", friendlyDue(item.due_at), isOverdue(item) ? "danger" : ""));
   if (item.repeat !== "none") chips.push(chip("repeat", REPEATS[item.repeat][1]));
   if (item.assignee) chips.push(chip("person", memberName(item.assignee), item.assignee === me() ? "accent" : ""));
-  if (state.tab === "shopping") {
-    if (item.kind !== "shopping") chips.push(chip(item.kind, KINDS[item.kind].title));
+  if (state.view === "shopping") {
+    if (item.kind !== "shopping") chips.push(chip(KINDS[kindOf(item)].icon, KINDS[kindOf(item)].title, `k-${kindOf(item)} list-chip`));
   } else {
-    if (item.category && !state.category[state.tab]) chips.push(chip("tag", item.category));
+    if (item.category && !state.category[state.view]) chips.push(chip("tag", item.category));
     if (item.store) chips.push(chip("store", item.store));
   }
+  if (item.private) chips.push(chip("lock", "Private"));
   if (item.notes) chips.push(chip("note", "Note"));
   return chips.length ? h("span", { class: "meta" }, chips) : null;
 }
 
 // ─── Rendering: home tab ────────────────────────────────────────────────────
 
-function renderHome() {
+function renderSettings() {
   const meMember = state.members.find((m) => m.user_id === me());
   const alone = !partner();
   const inviteText = `Join our home on Hearth! Open ${location.origin}${location.pathname} on your iPhone, tap Share → Add to Home Screen, open it from there, create an account and enter the code ${state.household.join_code}`;
@@ -958,7 +1025,7 @@ function suggestField(label, value, suggestions, placeholder, maxlength) {
 function openEditor(original) {
   const titleEl = h("textarea", { rows: "2", maxlength: "300", value: original.title, class: "title-input" });
   const notesEl = h("textarea", { rows: "3", maxlength: "4000", value: original.notes ?? "", placeholder: "Notes (size, brand, where it is…)" });
-  const kindEl = h("select", { value: original.kind },
+  const kindEl = h("select", { value: kindOf(original) },
     Object.entries(KINDS).map(([k, v]) => h("option", { value: k }, v.title)));
   const whoEl = h("select", { value: original.assignee ?? "" },
     h("option", { value: "" }, "Anyone"),
@@ -978,20 +1045,37 @@ function openEditor(original) {
   const dueEl = h("input", { type: "datetime-local", value: toLocalInput(original.due_at ?? tomorrowAt(9).toISOString()) });
   const repeatEl = h("select", { value: original.repeat },
     Object.entries(REPEATS).map(([k, [label]]) => h("option", { value: k }, label)));
-  const categoryField = suggestField("Category", original.category, distinct("category", [
-    ...state.items, ...DEFAULT_CATEGORIES.map((category) => ({ category })),
+  const categoryField = suggestField("Tag", original.category, distinct("category", [
+    ...state.items.filter((i) => kindOf(i) === kindOf(original)),
+    ...(kindOf(original) === "fix" ? DEFAULT_CATEGORIES : []).map((category) => ({ category })),
   ]), "None", 40);
+  // Only the person who created an entry can make it private (or public again).
+  const canSetPrivate = !original.created_by || original.created_by === me();
+  const privateEl = h("input", { type: "checkbox", class: "switch", checked: !!original.private, disabled: !canSetPrivate });
+  const privateRow = h("li", { class: "row static stacked" },
+    h("label", { class: "toggle-row" },
+      h("span", { class: "label-with-icon" }, h("span", { html: icon("lock", "icon small") }), "Private"),
+      privateEl),
+    h("span", { class: "hint" }, canSetPrivate
+      ? `Only you can see private entries. ${partnerName()} won't see them or get reminders for them.`
+      : `Only ${memberName(original.created_by)} can change this.`));
   const storeField = suggestField("Buy at", original.store, distinct("store"), "Store (optional)", 60);
 
   const priorityRow = h("li", { class: "row static stacked" },
     h("div", { class: "toggle-row" }, h("span", {}, "Priority"), h("span", { class: "hint" }, "1 is highest")),
     segmented);
   const dueRow = h("li", { class: "row static" }, h("label", { class: "field" }, h("span", {}, "When"), dueEl));
+  const whoRow = h("li", { class: "row static" }, h("label", { class: "field" }, h("span", {}, "Who"), whoEl));
+  const pingRow = h("li", { class: "row static" },
+    h("button", { class: "text-btn", onclick: () => openPingSheet(original) }, `Ping ${partnerName()} about this`));
   const sync = () => {
     dueRow.hidden = !hasDueEl.checked;
+    whoRow.hidden = privateEl.checked; // a private entry can't be handed to someone who can't see it
+    pingRow.hidden = privateEl.checked;
   };
   kindEl.addEventListener("change", sync);
   hasDueEl.addEventListener("change", sync);
+  privateEl.addEventListener("change", sync);
   sync();
 
   const save = () => {
@@ -1002,7 +1086,8 @@ function openEditor(original) {
       title,
       notes: notesEl.value.trim(),
       kind: kindEl.value,
-      assignee: whoEl.value || null,
+      private: privateEl.checked,
+      assignee: privateEl.checked ? null : whoEl.value || null,
       priority,
       urgent: priority === 1,
       due_at: hasDueEl.checked && dueEl.value ? new Date(dueEl.value).toISOString() : null,
@@ -1012,7 +1097,7 @@ function openEditor(original) {
     };
     closeSheet();
     saveItem(updated);
-    if (updated.assignee && updated.assignee !== original.assignee && updated.assignee !== me()) {
+    if (!updated.private && updated.assignee && updated.assignee !== original.assignee && updated.assignee !== me()) {
       state.backend.sendPing(state.household.id, `Over to you: ${updated.title}`, updated.id).catch(() => {});
     }
   };
@@ -1032,15 +1117,15 @@ function openEditor(original) {
     h("ul", { class: "card" }, categoryField.row, storeField.row),
     h("ul", { class: "card" },
       h("li", { class: "row static" }, h("label", { class: "field" }, h("span", {}, "List"), kindEl)),
-      h("li", { class: "row static" }, h("label", { class: "field" }, h("span", {}, "Who"), whoEl)),
+      whoRow,
       priorityRow),
+    h("ul", { class: "card" }, privateRow),
     h("ul", { class: "card" },
       h("li", { class: "row static" }, h("label", { class: "toggle-row" }, h("span", {}, "Due date"), hasDueEl)),
       dueRow,
       h("li", { class: "row static" }, h("label", { class: "field" }, h("span", {}, "Repeats"), repeatEl))),
     h("ul", { class: "card" },
-      h("li", { class: "row static" },
-        h("button", { class: "text-btn", onclick: () => openPingSheet(original) }, `Ping ${partnerName()} about this`)),
+      pingRow,
       h("li", { class: "row static" },
         h("button", {
           class: "text-btn danger",

@@ -2,11 +2,14 @@
 
 Shared household lists for two iPhones. It's free, and you install it from Safari onto your Home Screen.
 
-- **To Fix**: dump anything that needs fixing. Give it a priority from 1 (highest) to 5, assign it, give it a due date.
-- **Routines**: repeating chores. Ticking one off schedules the next one.
-- **Categories**: give tasks a category (Bathroom, Garden…) and filter each list by it.
-- **Buy at**: set a store on anything that needs buying. The **Shopping** tab groups everything by store, including tasks from To Fix, so at Clas Ohlson you tap its chip and see just what to get there. Ticking a task off there marks it done everywhere.
-- **Shopping**: tick things off into "In the basket", then clear them.
+Opening the app shows four colored lists. Tap one to open it; each entry's text is in its list's color.
+
+- **House Fix**: anything that needs fixing, plus regular chores (set an entry to repeat).
+- **Planning and Social**: plans, events, birthdays, get-togethers.
+- **Girls**: everything to keep track of for the girls.
+- **Shopping**: what to buy, grouped by store. Entries on the other lists with a **Buy at** store show up here too, so at Clas Ohlson you tap its chip and see just what to get there. Tick things off into "In the basket", then clear them.
+- **Priority** 1 (highest) to 5, **tags** (Bathroom, Garden…) to filter a list, due dates and repeats on any entry.
+- **Private entries**: tap the lock in the add box, or switch **Private** on in an entry. Only the person who created it can see it, and only they get its reminders.
 - **Pings**: push notifications to your partner (quick messages, or about a specific item). Assigning something to your partner pings them automatically. Adding items can too, batched into one ping.
 - **Reminders**: a push notification when something with a due date becomes due.
 - Changes appear instantly on both phones. The app also opens offline, showing your last saved lists.
@@ -68,8 +71,8 @@ On **each** phone (iOS 16.4 or newer):
 2. Tap **Share**, then **Add to Home Screen**, then **Add**.
 3. Open **Hearth from the Home Screen**, not from Safari. The Home Screen app has its own login and is the only place iPhone notifications work.
 4. Create an account with email and password.
-5. **First person:** enter your name and tap **Create our household**. Then go to the **Home** tab, tap **Turn on** under notifications and allow them, and tap **Send invite** to text your partner the invite code.
-6. **Second person:** enter your name, type the invite code, and tap **Join household**. Then go to **Home**, tap **Turn on**, and allow notifications.
+5. **First person:** enter your name and tap **Create our household**. Then open **Settings** (the gear on the start screen), tap **Turn on** under notifications and allow them, and tap **Send invite** to text your partner the invite code.
+6. **Second person:** enter your name, type the invite code, and tap **Join household**. Then open **Settings**, tap **Turn on**, and allow notifications.
 7. Test it: send a ping from one phone and it should pop up on the other.
 
 ### 6. Lock the door
@@ -90,10 +93,10 @@ Once you've both created accounts, open Supabase → **Authentication → Sign I
 |---|---|
 | "Turn on" isn't shown, or it says to add Hearth to your Home Screen | You opened it in Safari. Open the Home Screen icon instead. |
 | Ping says "Saved, but the notification couldn't be sent" | Step 3: check the function is named `notify`, JWT verification is off, and the three secrets are set. In Supabase, **Edge Functions → notify → Logs** shows the actual error. |
-| Ping says partner "hasn't turned on notifications yet" | Your partner needs to tap **Turn on** in the Home tab on their phone. |
+| Ping says partner "hasn't turned on notifications yet" | Your partner needs to tap **Turn on** in Settings (the gear on the start screen) on their phone. |
 | No reminders | Check that step 3.5 ran. In **SQL Editor**, `select * from cron.job_run_details order by start_time desc limit 5;` shows recent runs. |
-| "No household has that code" | Codes are 6 characters. Check the code on the Home tab of the first phone. |
-| Notifications stopped after reinstalling | Tap **Turn on** again in the Home tab. |
+| "No household has that code" | Codes are 6 characters. Check the code in Settings of the first phone. |
+| Notifications stopped after reinstalling | Tap **Turn on** again in Settings (the gear on the start screen). |
 
 ## Files
 
@@ -107,5 +110,5 @@ Once you've both created accounts, open Supabase → **Authentication → Sign I
 | `supabase/functions/notify/index.ts` | Sends push notifications for pings and reminders. |
 | `supabase/reminders.sql` | Runs the reminder check every 5 minutes. |
 | `supabase/update-categories-stores.sql` | One-time update that adds categories and stores to an existing database. New setups don't need it (it's in `schema.sql`). |
-| `supabase/update-priority.sql` | One-time update that adds priorities (1–5) to an existing database. New setups don't need it. |
+| `supabase/update-lists-private.sql` | One-time update for the four lists, priorities and private entries on an existing database. New setups don't need it. |
 | `.secrets/vapid.env` | Private notification key. **Never upload this.** |

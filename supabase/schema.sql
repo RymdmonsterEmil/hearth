@@ -23,7 +23,7 @@ create index if not exists members_household_idx on public.members (household_id
 create table if not exists public.items (
   id           uuid primary key default gen_random_uuid(),
   household_id uuid not null references public.households on delete cascade,
-  kind         text not null check (kind in ('fix', 'routine', 'shopping')),
+  kind         text not null constraint items_kind_check check (kind in ('fix', 'social', 'girls', 'shopping')),
   title        text not null check (char_length(title) between 1 and 300),
   notes        text not null default '' check (char_length(notes) <= 4000),
   done         boolean not null default false,
@@ -40,7 +40,8 @@ create table if not exists public.items (
   reminded_at  timestamptz,         -- set by the reminder job so each due date only notifies once
   category     text check (char_length(category) <= 40),   -- e.g. "Bathroom"
   store        text check (char_length(store) <= 60),      -- where to buy it, e.g. "Clas Ohlson"
-  priority     smallint check (priority between 1 and 5)   -- 1 is highest; empty means no priority
+  priority     smallint check (priority between 1 and 5),  -- 1 is highest; empty means no priority
+  private      boolean not null default false              -- only the person who created it can see it
 );
 create index if not exists items_household_idx on public.items (household_id);
 create index if not exists items_due_idx on public.items (due_at) where not done;
@@ -104,7 +105,8 @@ create policy "rename myself"          on public.members for update to authentic
 
 drop policy if exists "household items" on public.items;
 create policy "household items" on public.items for all to authenticated
-  using (household_id = public.my_household()) with check (household_id = public.my_household());
+  using      (household_id = public.my_household() and (not private or created_by = auth.uid()))
+  with check (household_id = public.my_household() and (not private or created_by = auth.uid()));
 
 drop policy if exists "read household pings" on public.pings;
 drop policy if exists "send pings"           on public.pings;
