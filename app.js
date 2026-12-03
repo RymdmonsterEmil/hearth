@@ -79,6 +79,7 @@ const ICON_PATHS = {
   unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.7-1.5"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   flag: '<path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/>',
   tag: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
   store: '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0"/><path d="M5 11v10h14V11M10 21v-5h4v5"/>',
@@ -215,6 +216,15 @@ function nextDue(item) {
   return addRepeat(today, item.repeat);
 }
 
+/** A day as "YYYY-MM-DD" in local time (what the Today list stores). */
+const dayKey = (d = new Date()) => {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+const todayKey = () => dayKey();
+const tomorrowKey = () => dayKey(new Date(Date.now() + 86400000));
+const fromDayKey = (key) => new Date(`${key}T12:00:00`);
+
 const toLocalInput = (iso) => {
   const d = new Date(iso);
   const pad = (n) => String(n).padStart(2, "0");
@@ -227,6 +237,9 @@ const isOverdue = (item) => !item.done && item.due_at && new Date(item.due_at) <
 /** Priority 1–5 (1 is highest), or null. Items marked "urgent" before priorities existed count as 1. */
 const priorityOf = (item) => item.priority ?? (item.urgent ? 1 : null);
 const isUrgent = (item) => priorityOf(item) === 1;
+/** On today's to-do: planned for today, or planned for an earlier day and not done yet. */
+const isPlannedToday = (item) => !!item.planned_for && item.planned_for <= todayKey();
+const isPlannedTomorrow = (item) => item.planned_for === tomorrowKey();
 const memberName = (id) => {
   if (!id) return null;
   if (id === me()) return "Me";
@@ -386,13 +399,94 @@ function addItem(title, kind) {
 function toggle(item) {
   const now = new Date().toISOString();
   if (item.repeat !== "none" && !item.done) {
-    saveItem({ ...item, completed_at: now, last_done_by: me(), due_at: nextDue(item).toISOString() });
+    saveItem({ ...item, completed_at: now, last_done_by: me(), due_at: nextDue(item).toISOString(), planned_for: null });
     toast(`Done! Next: ${friendlyDue(nextDue(item).toISOString())}`);
   } else {
     const done = !item.done;
     saveItem({ ...item, done, completed_at: done ? now : null, last_done_by: done ? me() : null });
     if (done && state.view === "shopping" && item.kind !== "shopping") toast(`Bought, and marked done on ${KINDS[kindOf(item)].title}`);
   }
+}
+
+function planFor(item, key) {
+  saveItem({ ...item, planned_for: key });
+  if (key === todayKey()) toast("Added to Today's To Do");
+  else if (key) toast("Planned for tomorrow");
+  else toast("Removed from Today");
+}
+
+/** The prompt you get after swiping an entry to the right. */
+function openPlanSheet(item) {
+  const today = isPlannedToday(item);
+  const tomorrow = isPlannedTomorrow(item);
+  const choose = (key) => { closeSheet(); planFor(item, key); };
+  const option = (label, iconName, key, cls = "") =>
+    h("li", { class: "row static" }, h("button", { class: `text-btn left plan-option ${cls}`, onclick: () => choose(key) },
+      h("span", { html: icon(iconName, "icon small") }), label));
+  openSheet(today ? "On today's list" : "Plan it", h("div", { class: "form" },
+    h("p", { class: `plan-title k-${kindOf(item)}` }, item.title),
+    h("ul", { class: "card" },
+      today ? null : option("Add to Today's To Do", "sun", todayKey(), "bold"),
+      tomorrow ? null : option(today ? "Move to tomorrow" : "Tomorrow", "calendar", tomorrowKey()),
+      today || tomorrow ? option(today ? "Remove from Today" : "Don't plan it", "back", null, "danger") : null)));
+}
+
+/** Swipe a row to the right to plan it for today. Vertical scrolling still works as normal. */
+function enableSwipe(li, item) {
+  const ARM = 80;
+  let startX = 0, startY = 0, dx = 0, mode = null, swiped = false;
+  const reset = () => {
+    li.classList.remove("swiping", "swipe-armed");
+    li.classList.add("snap-back");
+    li.style.transform = "";
+    setTimeout(() => li.classList.remove("snap-back"), 220);
+  };
+  li.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || item.done) return;
+    startX = e.clientX;
+    startY = e.clientY;
+    dx = 0;
+    mode = "maybe";
+  });
+  li.addEventListener("pointermove", (e) => {
+    if (!mode || mode === "scroll") return;
+    const mx = e.clientX - startX;
+    const my = e.clientY - startY;
+    if (mode === "maybe") {
+      if (mx > 12 && mx > Math.abs(my) * 1.5) {
+        mode = "swipe";
+        li.setPointerCapture?.(e.pointerId);
+        li.classList.add("swiping");
+      } else if (Math.abs(my) > 10 || mx < -12) {
+        mode = "scroll";
+        return;
+      } else {
+        return;
+      }
+    }
+    dx = Math.max(0, mx);
+    li.style.transform = `translateX(${Math.min(dx, 140) + Math.max(0, dx - 140) * 0.25}px)`;
+    li.classList.toggle("swipe-armed", dx > ARM);
+    e.preventDefault();
+  });
+  const finish = (e) => {
+    const wasSwipe = mode === "swipe";
+    mode = null;
+    if (!wasSwipe) return;
+    swiped = true; // swallow the click that follows the drag
+    setTimeout(() => { swiped = false; }, 400);
+    const armed = dx > ARM && e.type === "pointerup";
+    reset();
+    if (armed) openPlanSheet(item);
+  };
+  li.addEventListener("pointerup", finish);
+  li.addEventListener("pointercancel", finish);
+  li.addEventListener("click", (e) => {
+    if (swiped) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  }, true);
 }
 
 // ─── Pings ──────────────────────────────────────────────────────────────────
@@ -739,6 +833,37 @@ function render() {
 // ─── Rendering: start screen ────────────────────────────────────────────────
 
 function renderStart() {
+  return h("div", { class: "list" }, renderTiles(), renderToday());
+}
+
+function renderToday() {
+  const mine = (i) => !state.mineOnly || !i.assignee || i.assignee === me();
+  const today = todayKey();
+  const planned = state.items.filter((i) => !i.done && isPlannedToday(i) && mine(i)).sort(byPriority);
+  const tomorrow = state.items.filter((i) => !i.done && isPlannedTomorrow(i) && mine(i)).sort(byPriority);
+  const doneToday = state.items.filter((i) => i.done && i.planned_for && i.completed_at && dayKey(new Date(i.completed_at)) === today);
+  const heading = (title, sub) => h("h3", {}, title, sub ? h("span", { class: "h3-sub" }, sub) : null);
+
+  const frag = [h("section", { class: "group today" },
+    heading("Today's To Do", new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" }).format(new Date())),
+    planned.length
+      ? h("ul", { class: "card" }, planned.map((i) => itemRow(i)))
+      : h("div", { class: "card padded today-empty" },
+        h("span", { class: "today-empty-icon", html: icon("sun", "icon") }),
+        h("p", {}, doneToday.length ? "All done for today! 🎉" : "Nothing planned for today."),
+        h("p", { class: "footnote" }, "Open any list and swipe an entry to the right to add it here.")))];
+  if (doneToday.length) {
+    frag.push(h("details", { class: "group done-group", open: state.showDone.today ? true : null, ontoggle: (e) => { state.showDone.today = e.currentTarget.open; } },
+      h("summary", {}, `Done today (${doneToday.length})`),
+      h("ul", { class: "card" }, doneToday.map((i) => itemRow(i)))));
+  }
+  if (tomorrow.length) {
+    frag.push(h("section", { class: "group" }, heading("Tomorrow"), h("ul", { class: "card" }, tomorrow.map((i) => itemRow(i)))));
+  }
+  return frag;
+}
+
+function renderTiles() {
   return h("div", { class: "tiles" }, LISTS.map((list) => {
     const open = openItems(list).filter((i) => !state.mineOnly || !i.assignee || i.assignee === me());
     const urgent = open.filter(isUrgent).length;
@@ -828,7 +953,9 @@ function itemRow(item) {
   const checkClass = item.done ? "check done" : recurring ? "check recurring" : "check";
   const checkIcon = item.done ? icon("check") : recurring ? icon("routine") : "";
 
-  return h("li", { class: `row k-${kindOf(item)}${item.done ? " is-done" : ""}` },
+  const li = h("li", { class: `row k-${kindOf(item)}${item.done ? " is-done" : ""}` },
+    h("span", { class: "swipe-hint", "aria-hidden": "true" },
+      h("span", { html: icon("sun", "icon small") }), isPlannedToday(item) ? "Plan" : "Today"),
     h("button", {
       class: checkClass,
       "aria-label": recurring && !item.done ? "Mark done for now" : item.done ? "Mark not done" : "Mark done",
@@ -839,6 +966,8 @@ function itemRow(item) {
       h("span", { class: "row-title" }, item.title),
       metaLine(item)),
   );
+  enableSwipe(li, item);
+  return li;
 }
 
 function metaLine(item) {
@@ -856,6 +985,13 @@ function metaLine(item) {
     if (item.store) chips.push(chip("store", item.store));
   }
   if (item.private) chips.push(chip("lock", "Private"));
+  if (!item.done && item.planned_for) {
+    if (state.view !== "home" && isPlannedToday(item)) chips.push(chip("sun", "Today", "today"));
+    else if (state.view !== "home" && isPlannedTomorrow(item)) chips.push(chip("sun", "Tomorrow"));
+    else if (state.view === "home" && item.planned_for < todayKey()) {
+      chips.push(chip("sun", `From ${weekdayFmt.format(fromDayKey(item.planned_for))}`));
+    }
+  }
   if (item.notes) chips.push(chip("note", "Note"));
   return chips.length ? h("span", { class: "meta" }, chips) : null;
 }
@@ -1041,6 +1177,21 @@ function openEditor(original) {
     onclick: () => { priority = value; drawPriority(); },
   }, value ?? "–")));
   drawPriority();
+  // Today's To Do: none, today or tomorrow. Something planned for an earlier day counts as today.
+  let plan = isPlannedToday(original) ? "today" : isPlannedTomorrow(original) ? "tomorrow" : "none";
+  const planSeg = h("div", { class: "segmented", role: "radiogroup", "aria-label": "Today's To Do" });
+  const drawPlan = () => planSeg.replaceChildren(...[["none", "Not planned"], ["today", "Today"], ["tomorrow", "Tomorrow"]].map(([value, label]) =>
+    h("button", {
+      type: "button",
+      role: "radio",
+      "aria-checked": String(plan === value),
+      class: `seg wide-seg${plan === value ? " on" : ""}`,
+      onclick: () => { plan = value; drawPlan(); },
+    }, label)));
+  drawPlan();
+  const planRow = h("li", { class: "row static stacked" },
+    h("span", { class: "label-with-icon" }, h("span", { html: icon("sun", "icon small") }), "Today's To Do"),
+    planSeg);
   const hasDueEl = h("input", { type: "checkbox", class: "switch", checked: !!original.due_at });
   const dueEl = h("input", { type: "datetime-local", value: toLocalInput(original.due_at ?? tomorrowAt(9).toISOString()) });
   const repeatEl = h("select", { value: original.repeat },
@@ -1093,6 +1244,9 @@ function openEditor(original) {
       due_at: hasDueEl.checked && dueEl.value ? new Date(dueEl.value).toISOString() : null,
       repeat: repeatEl.value,
       category: clean(categoryField.input.value) || null,
+      planned_for: plan === "today"
+        ? (isPlannedToday(original) ? original.planned_for : todayKey())
+        : plan === "tomorrow" ? tomorrowKey() : null,
       store: clean(storeField.input.value) || null,
     };
     closeSheet();
@@ -1120,6 +1274,7 @@ function openEditor(original) {
       whoRow,
       priorityRow),
     h("ul", { class: "card" }, privateRow),
+    h("ul", { class: "card" }, planRow),
     h("ul", { class: "card" },
       h("li", { class: "row static" }, h("label", { class: "toggle-row" }, h("span", {}, "Due date"), hasDueEl)),
       dueRow,

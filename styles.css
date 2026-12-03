@@ -654,3 +654,44 @@ button { cursor: pointer; }
 .icon.small { width: 17px; height: 17px; }
 .row.stacked .hint { font-size: 13px; }
 .top[class*="k-"] .pill { color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
+
+/* ── Today's To Do & swipe to plan ─────────────────────── */
+
+.row { touch-action: pan-y; }
+.row.swiping { z-index: 1; }
+.row.snap-back { transition: transform 0.2s ease; }
+.swipe-hint {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 100%;
+  width: 240px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-right: 18px;
+  background: color-mix(in srgb, var(--c, var(--accent)) 22%, var(--card));
+  color: var(--c, var(--accent));
+  font-size: 15px;
+  font-weight: 600;
+  pointer-events: none;
+  transition: background 0.15s, color 0.15s;
+}
+.swipe-hint > span { display: grid; }
+.row.swipe-armed .swipe-hint { background: var(--c, var(--accent)); color: #fff; }
+
+.group > h3 .h3-sub { margin-left: 8px; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.today { margin-top: 26px; }
+.today > h3 { color: var(--text); font-weight: 700; font-size: 15px; }
+.today-empty { text-align: center; color: var(--muted); }
+.today-empty p { margin: 4px 0 0; }
+.today-empty .footnote { margin: 6px 0 0; }
+.today-empty-icon { display: inline-grid; color: var(--accent); opacity: 0.8; }
+.chip.today { color: var(--accent); font-weight: 600; }
+
+.plan-title { margin: 0 4px 12px; font-size: 19px; font-weight: 600; color: var(--c, var(--text)); }
+.plan-option { display: inline-flex; align-items: center; gap: 10px; padding: 4px 0; }
+.plan-option > span { display: grid; }
+.plan-option.bold { font-weight: 600; }
+.seg.wide-seg { font-size: 15px; padding: 9px 4px; }

@@ -41,7 +41,8 @@ create table if not exists public.items (
   category     text check (char_length(category) <= 40),   -- e.g. "Bathroom"
   store        text check (char_length(store) <= 60),      -- where to buy it, e.g. "Clas Ohlson"
   priority     smallint check (priority between 1 and 5),  -- 1 is highest; empty means no priority
-  private      boolean not null default false              -- only the person who created it can see it
+  private      boolean not null default false,             -- only the person who created it can see it
+  planned_for  date                                        -- the day it's on the Today list for
 );
 create index if not exists items_household_idx on public.items (household_id);
 create index if not exists items_due_idx on public.items (due_at) where not done;

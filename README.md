@@ -9,6 +9,7 @@ Opening the app shows four colored lists. Tap one to open it; each entry's text 
 - **Girls**: everything to keep track of for the girls.
 - **Shopping**: what to buy, grouped by store. Entries on the other lists with a **Buy at** store show up here too, so at Clas Ohlson you tap its chip and see just what to get there. Tick things off into "In the basket", then clear them.
 - **Priority** 1 (highest) to 5, **tags** (Bathroom, Garden…) to filter a list, due dates and repeats on any entry.
+- **Today's To Do** on the start screen: swipe any entry to the right and choose **Add to Today's To Do** (or **Tomorrow**). You can also set it in the entry under **Today's To Do**. Anything not finished moves on to the next day.
 - **Private entries**: tap the lock in the add box, or switch **Private** on in an entry. Only the person who created it can see it, and only they get its reminders.
 - **Pings**: push notifications to your partner (quick messages, or about a specific item). Assigning something to your partner pings them automatically. Adding items can too, batched into one ping.
 - **Reminders**: a push notification when something with a due date becomes due.
@@ -111,4 +112,5 @@ Once you've both created accounts, open Supabase → **Authentication → Sign I
 | `supabase/reminders.sql` | Runs the reminder check every 5 minutes. |
 | `supabase/update-categories-stores.sql` | One-time update that adds categories and stores to an existing database. New setups don't need it (it's in `schema.sql`). |
 | `supabase/update-lists-private.sql` | One-time update for the four lists, priorities and private entries on an existing database. New setups don't need it. |
+| `supabase/update-today.sql` | One-time update that adds the Today list to an existing database. New setups don't need it. |
 | `.secrets/vapid.env` | Private notification key. **Never upload this.** |
