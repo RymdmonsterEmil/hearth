@@ -396,16 +396,150 @@ function addItem(title, kind) {
   if (!item.private) queueAddedPing(title);
 }
 
-function toggle(item) {
+function toggle(item, cheer = "") {
   const now = new Date().toISOString();
   if (item.repeat !== "none" && !item.done) {
     saveItem({ ...item, completed_at: now, last_done_by: me(), due_at: nextDue(item).toISOString(), planned_for: null });
-    toast(`Done! Next: ${friendlyDue(nextDue(item).toISOString())}`);
+    toast(`${cheer || "Done!"} Next: ${friendlyDue(nextDue(item).toISOString())}`);
   } else {
     const done = !item.done;
     saveItem({ ...item, done, completed_at: done ? now : null, last_done_by: done ? me() : null });
     if (done && state.view === "shopping" && item.kind !== "shopping") toast(`Bought, and marked done on ${KINDS[kindOf(item)].title}`);
+    else if (done && cheer) toast(cheer, 1800);
   }
+}
+
+// ─── Done celebration ───────────────────────────────────────────────────────
+
+const CHEERS = ["Nice! ✨", "Done! ✅", "Well done! 🙌", "Boom! 💥", "Crushed it! 💪", "One less thing! 🎈", "Look at you go! 🚀", "Ticked off! 🎯", "Yes! ⭐"];
+const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
+const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const cssVar = (el, name) => getComputedStyle(el).getPropertyValue(name).trim();
+const celebrating = new Set();
+
+/** A small tap you can feel. iPhones don't support vibrate(), but tapping a switch-style checkbox gives a haptic tick. */
+function feelTick() {
+  if (navigator.vibrate) { navigator.vibrate(15); return; }
+  if (!feelTick.label) {
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.setAttribute("switch", "");
+    input.tabIndex = -1;
+    feelTick.label = document.createElement("label");
+    feelTick.label.className = "haptic";
+    feelTick.label.setAttribute("aria-hidden", "true");
+    feelTick.label.append(input);
+    document.body.append(feelTick.label);
+  }
+  feelTick.label.click();
+}
+
+/** Little sparks flying out from a point on screen. */
+function burst(x, y, colors, count = 16, reach = 64) {
+  const layer = h("div", { class: "burst", style: `left:${x}px;top:${y}px` });
+  document.body.append(layer);
+  const flights = [];
+  for (let i = 0; i < count; i++) {
+    const spark = h("span", { class: i % 4 === 0 ? "spark long" : "spark", style: `background:${colors[i % colors.length]}` });
+    layer.append(spark);
+    const angle = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+    const dist = reach * (0.55 + Math.random() * 0.6);
+    const dx = Math.cos(angle) * dist, dy = Math.sin(angle) * dist;
+    const turn = Math.round(Math.random() * 360);
+    flights.push(spark.animate([
+      { transform: `translate(0,0) rotate(${turn}deg) scale(0.3)`, opacity: 1 },
+      { transform: `translate(${dx}px,${dy}px) rotate(${turn + 90}deg) scale(1)`, opacity: 1, offset: 0.65 },
+      { transform: `translate(${dx * 1.12}px,${dy * 1.12 + 18}px) rotate(${turn + 140}deg) scale(0.5)`, opacity: 0 },
+    ], { duration: 650 + Math.random() * 250, easing: "cubic-bezier(.15,.75,.3,1)", fill: "forwards" }).finished);
+  }
+  Promise.allSettled(flights).then(() => layer.remove());
+}
+
+/** Confetti falling over the whole screen, for the big moments. */
+function confetti(colors, pieces = 90) {
+  const layer = h("div", { class: "confetti", "aria-hidden": "true" });
+  document.body.append(layer);
+  const H = window.innerHeight + 40;
+  const falls = [];
+  for (let i = 0; i < pieces; i++) {
+    const w = 6 + Math.random() * 5;
+    const piece = h("span", {
+      style: `left:${Math.random() * 100}%;width:${w}px;height:${w * (1.4 + Math.random())}px;background:${colors[i % colors.length]};border-radius:${i % 3 === 0 ? "50%" : "2px"}`,
+    });
+    layer.append(piece);
+    const drift = (Math.random() - 0.5) * 160;
+    const spin = (Math.random() < 0.5 ? -1 : 1) * (360 + Math.random() * 720);
+    falls.push(piece.animate([
+      { transform: "translate(0,-30px) rotate(0deg)", opacity: 1 },
+      { transform: `translate(${drift}px,${H}px) rotate(${spin}deg)`, opacity: 0.9 },
+    ], { duration: 1800 + Math.random() * 1400, delay: Math.random() * 500, easing: "cubic-bezier(.25,.4,.55,1)", fill: "forwards" }).finished);
+  }
+  Promise.allSettled(falls).then(() => layer.remove());
+}
+
+/** A card in the middle of the screen: "All done for today!" */
+function cheerCard(emoji, text, sub = "") {
+  document.querySelector(".cheer")?.remove();
+  const el = h("div", { class: "cheer", role: "status" },
+    h("div", { class: "cheer-card" },
+      h("span", { class: "cheer-emoji", "aria-hidden": "true" }, emoji),
+      h("strong", {}, text),
+      sub ? h("span", { class: "cheer-sub" }, sub) : null));
+  document.body.append(el);
+  setTimeout(() => el.classList.add("out"), 2000);
+  setTimeout(() => el.remove(), 2400);
+}
+
+/** Tick an entry off with a bit of ceremony, then save it. Un-ticking stays quiet. */
+function complete(item, btn) {
+  if (item.done) return toggle(item);
+  if (celebrating.has(item.id)) return;
+  celebrating.add(item.id);
+
+  const kind = kindOf(item);
+  const shown = (i) => !state.mineOnly || !i.assignee || i.assignee === me();
+  const todayCleared = isPlannedToday(item) &&
+    !state.items.some((i) => i.id !== item.id && !i.done && isPlannedToday(i) && shown(i));
+  const listCleared = state.view === kind && item.repeat === "none" &&
+    !openItems(kind).some((i) => i.id !== item.id && shown(i));
+
+  const li = btn.closest(".row");
+  const root = document.documentElement;
+  const color = cssVar(li, "--c") || cssVar(root, "--success");
+  const palette = LISTS.map((k) => cssVar(root, `--c-${k}`)).concat("#ffc93c", "#ffd84d");
+  const calm = reduceMotion();
+
+  feelTick();
+  btn.innerHTML = icon("check");
+  btn.classList.add("popping");
+  li.classList.add("completing");
+  if (!calm) {
+    const r = btn.getBoundingClientRect();
+    burst(r.left + r.width / 2, r.top + r.height / 2, [color, color, "#ffc93c", "#ff7eb6", "#62c8ff"]);
+  }
+
+  const finish = () => {
+    celebrating.delete(item.id);
+    const big = todayCleared || listCleared;
+    toggle(item, big ? "" : pickOne(CHEERS));
+    if (todayCleared) {
+      cheerCard("🎉", "All done for today!", "Every single thing. Go put your feet up.");
+    } else if (listCleared) {
+      cheerCard("✨", `${KINDS[kind].title} is all clear!`, "Nothing left on this list.");
+    }
+    if (big && !calm) confetti(palette);
+  };
+  if (calm) { setTimeout(finish, 250); return; }
+
+  // Let the tick land, then fold the row away before it moves to Done.
+  setTimeout(() => {
+    if (!li.isConnected) return finish();
+    li.style.overflow = "hidden";
+    li.animate([
+      { height: `${li.offsetHeight}px`, opacity: 1, transform: "translateX(0)" },
+      { height: "0px", opacity: 0, transform: "translateX(24px)", paddingTop: "0px", paddingBottom: "0px" },
+    ], { duration: 260, easing: "ease-in", fill: "forwards" }).finished.then(finish, finish);
+  }, 520);
 }
 
 function planFor(item, key) {
@@ -959,11 +1093,11 @@ function itemRow(item) {
     h("button", {
       class: checkClass,
       "aria-label": recurring && !item.done ? "Mark done for now" : item.done ? "Mark not done" : "Mark done",
-      onclick: () => toggle(item),
+      onclick: (e) => complete(item, e.currentTarget),
       html: checkIcon,
     }),
     h("button", { class: "row-body", onclick: () => openEditor(item) },
-      h("span", { class: "row-title" }, item.title),
+      h("span", { class: "row-title" }, h("span", { class: "title-text" }, item.title)),
       metaLine(item)),
   );
   enableSwipe(li, item);

@@ -695,3 +695,98 @@ button { cursor: pointer; }
 .plan-option > span { display: grid; }
 .plan-option.bold { font-weight: 600; }
 .seg.wide-seg { font-size: 15px; padding: 9px 4px; }
+
+/* ── Done celebration ──────────────────────────────────── */
+
+.check { position: relative; }
+.row.completing {
+  background: color-mix(in srgb, var(--c, var(--success)) 12%, transparent);
+  transition: background 0.2s;
+}
+.check.popping {
+  background: var(--c, var(--success));
+  border-color: var(--c, var(--success));
+  color: #fff;
+  animation: check-pop 0.45s cubic-bezier(.3, 1.7, .5, 1);
+}
+.check.popping .icon path {
+  stroke-dasharray: 21;
+  stroke-dashoffset: 21;
+  animation: check-draw 0.28s 0.08s ease-out forwards;
+}
+.check.popping::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2px solid var(--c, var(--success));
+  animation: check-ring 0.55s ease-out forwards;
+  pointer-events: none;
+}
+@keyframes check-pop { 0% { transform: scale(0.7); } 55% { transform: scale(1.28); } 100% { transform: scale(1); } }
+@keyframes check-draw { to { stroke-dashoffset: 0; } }
+@keyframes check-ring { from { transform: scale(1); opacity: 0.9; } to { transform: scale(2.3); opacity: 0; } }
+
+.title-text {
+  background: linear-gradient(currentColor, currentColor) no-repeat 0 56% / 0 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition: background-size 0.32s ease-out 0.1s, color 0.3s 0.15s;
+}
+.completing .title-text { background-size: 100% 2px; color: var(--muted); }
+
+.burst { position: fixed; z-index: 60; width: 0; height: 0; pointer-events: none; }
+.spark {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.spark.long { left: -2px; top: -6px; width: 4px; height: 12px; border-radius: 2px; }
+
+.confetti { position: fixed; inset: 0; z-index: 59; overflow: hidden; pointer-events: none; }
+.confetti span { position: absolute; top: 0; }
+
+.cheer {
+  position: fixed;
+  inset: 0;
+  z-index: 61;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  pointer-events: none;
+  background: rgba(0, 0, 0, 0.18);
+  transition: opacity 0.35s;
+  animation: cheer-dim 0.3s;
+}
+@keyframes cheer-dim { from { opacity: 0; } }
+.cheer.out { opacity: 0; }
+.cheer-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  max-width: 300px;
+  padding: 22px 28px 20px;
+  border-radius: 24px;
+  background: var(--card);
+  border: 0.5px solid var(--line);
+  box-shadow: var(--shadow), 0 0 0 6px color-mix(in srgb, var(--card) 35%, transparent);
+  text-align: center;
+  animation: cheer-in 0.5s cubic-bezier(.3, 1.6, .5, 1);
+}
+.cheer-card strong { font-size: 21px; }
+.cheer-sub { color: var(--muted); font-size: 15px; }
+.cheer-emoji { font-size: 56px; line-height: 1.1; animation: cheer-wiggle 0.9s 0.25s ease-in-out; }
+@keyframes cheer-in { from { transform: scale(0.6); opacity: 0; } }
+@keyframes cheer-wiggle { 25% { transform: rotate(-14deg) scale(1.1); } 50% { transform: rotate(12deg); } 75% { transform: rotate(-6deg); } }
+
+.haptic { position: fixed; left: -100px; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .check.popping, .check.popping::after, .check.popping .icon path, .cheer-card, .cheer-emoji { animation: none; }
+  .check.popping .icon path { stroke-dashoffset: 0; }
+  .title-text { transition: none; }
+}
