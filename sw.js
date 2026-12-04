@@ -1,6 +1,6 @@
 // Hearth service worker: makes the app open offline and shows push notifications.
 
-const CACHE = "hearth-v6";
+const CACHE = "hearth-v7";
 const SHELL = [
   "./",
   "index.html",

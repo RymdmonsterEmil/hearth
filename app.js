@@ -159,12 +159,16 @@ function h(tag, attrs = {}, ...children) {
   return el;
 }
 
-function toast(message, ms = 3000) {
+/** A short message at the bottom. Pass an action ({ label, run }) to add a button, like Undo. */
+function toast(message, ms = 3000, action = null) {
   const el = document.getElementById("toast");
-  el.textContent = message;
+  const hide = () => el.classList.remove("show", "has-action");
+  el.replaceChildren(h("span", {}, message));
+  if (action) el.append(h("button", { class: "toast-action", onclick: () => { hide(); action.run(); } }, action.label));
   el.classList.add("show");
+  el.classList.toggle("has-action", !!action);
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => el.classList.remove("show"), ms);
+  toast.timer = setTimeout(hide, ms);
 }
 
 // ─── Dates ──────────────────────────────────────────────────────────────────
@@ -398,14 +402,18 @@ function addItem(title, kind) {
 
 function toggle(item, cheer = "") {
   const now = new Date().toISOString();
+  // Tapped done by mistake? Undo puts the entry back exactly as it was, due date and Today included.
+  const before = { ...item };
+  const undo = { label: "Undo", run: () => { saveItem(before); toast("Back on the list"); } };
   if (item.repeat !== "none" && !item.done) {
     saveItem({ ...item, completed_at: now, last_done_by: me(), due_at: nextDue(item).toISOString(), planned_for: null });
-    toast(`${cheer || "Done!"} Next: ${friendlyDue(nextDue(item).toISOString())}`);
+    toast(`${cheer || "Done!"} Next: ${friendlyDue(nextDue(item).toISOString())}`, 5000, undo);
   } else {
     const done = !item.done;
     saveItem({ ...item, done, completed_at: done ? now : null, last_done_by: done ? me() : null });
-    if (done && state.view === "shopping" && item.kind !== "shopping") toast(`Bought, and marked done on ${KINDS[kindOf(item)].title}`);
-    else if (done && cheer) toast(cheer, 1800);
+    if (!done) return;
+    if (state.view === "shopping" && item.kind !== "shopping") toast(`Bought, and marked done on ${KINDS[kindOf(item)].title}`, 5000, undo);
+    else toast(cheer || "Marked done", 5000, undo);
   }
 }
 

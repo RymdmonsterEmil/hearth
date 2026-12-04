@@ -508,6 +508,19 @@ button { cursor: pointer; }
   transition: opacity 0.2s, transform 0.2s;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast { display: flex; align-items: center; gap: 14px; z-index: 62; width: max-content; }
+.toast.has-action { pointer-events: auto; padding-right: 8px; }
+.toast-action {
+  flex: none;
+  border: 0;
+  border-radius: 9px;
+  padding: 6px 12px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font: inherit;
+  font-weight: 650;
+}
+.toast-action:active { background: rgba(255, 255, 255, 0.3); }
 
 /* ── Category & store filters ──────────────────────────── */
 
