@@ -1006,21 +1006,10 @@ function renderToday() {
 }
 
 function renderTiles() {
-  return h("div", { class: "tiles" }, LISTS.map((list) => {
-    const open = openItems(list).filter((i) => !state.mineOnly || !i.assignee || i.assignee === me());
-    const urgent = open.filter(isUrgent).length;
-    const overdue = open.filter((i) => isOverdue(i) && !isUrgent(i)).length;
-    const detail = [urgent && `${urgent} urgent`, overdue && `${overdue} overdue`].filter(Boolean).join(" · ");
-    const next = open.slice().sort(byPriority).slice(0, 2);
-    return h("button", { class: `tile k-${list}`, onclick: () => go(list) },
-      h("span", { class: "tile-head" },
-        h("span", { class: "tile-icon", html: icon(KINDS[list].icon) }),
-        h("span", { class: "tile-count" }, String(open.length))),
-      h("span", { class: "tile-title" }, KINDS[list].title),
-      h("span", { class: `tile-detail${urgent || overdue ? " danger" : ""}` },
-        detail || (open.length ? `${open.length} open` : "All clear")),
-      next.length ? h("span", { class: "tile-next" }, next.map((i) => h("span", {}, i.title))) : null);
-  }));
+  return h("div", { class: "tiles" }, LISTS.map((list) =>
+    h("button", { class: `tile k-${list}`, onclick: () => go(list) },
+      h("span", { class: "tile-icon", html: icon(KINDS[list].icon) }),
+      h("span", { class: "tile-title" }, KINDS[list].title))));
 }
 
 // ─── Rendering: lists ───────────────────────────────────────────────────────
